@@ -1,0 +1,73 @@
+name: pages
+
+# Builds the web target and publishes it to GitHub Pages:
+# https://henryzhang-zhy.github.io/cn-state-pension/
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - "App.tsx"
+      - "src/**"
+      - "docs/**"
+      - "nsh.json"
+      - "package.json"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # 和本地验证过的版本保持一致，避免上游新版本改变打包行为。
+      NSH_VERSION: v0.11.0
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install nsh
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.nsh" >> "$GITHUB_PATH"
+
+      - name: Check the toolchain
+        run: nsh --version
+
+      - name: Type check
+        run: nsh check
+
+      - name: Test the app
+        run: nsh test .
+
+      - name: Test the model
+        run: node --test src/model.spec.ts
+
+      - name: Package the web target
+        run: nsh package . --target web -o site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: "site/CN State Pension"
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

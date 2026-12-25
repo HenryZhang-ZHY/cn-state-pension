@@ -1,0 +1,14 @@
+{
+  "name": "cn-state-pension",
+  "version": "0.3.0",
+  "private": true,
+  "description": "CN State Pension — 河北城乡居民养老保险预期年化回报测算（Native Shell）",
+  "type": "module",
+  "scripts": {
+    "dev": "nsh run . --target web",
+    "check": "nsh check",
+    "test": "nsh test . && node --test src/model.spec.ts",
+    "test:model": "node --test src/model.spec.ts",
+    "package:web": "nsh package . --target web -o dist"
+  }
+}

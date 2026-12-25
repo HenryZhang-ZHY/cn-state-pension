@@ -1,0 +1,9 @@
+{
+  "name": "CN State Pension",
+  "id": "dev.cnstatepension.app",
+  "version": "0.3.0",
+  "build": 3,
+  "nsh": ">=0.11, <0.12",
+  "appearance": "light",
+  "timeZones": ["Asia/Shanghai"]
+}

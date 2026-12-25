@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  HEBEI,
+  accountBalanceAt60,
+  calculate,
+  calculateRow,
+  formatPct,
+  futureValueOfContributions,
+  makeScenario,
+} from "./model.ts";
+
+test("河北缴费档次与补贴", () => {
+  assert.deepEqual(
+    HEBEI.tiers.map((tier) => [tier.amount, tier.subsidy]),
+    [
+      [200, 30],
+      [300, 45],
+      [500, 60],
+      [1000, 75],
+      [3000, 90],
+      [5000, 105],
+      [8000, 120],
+    ],
+  );
+});
+
+test("个人账户余额：1000 元档缴 15 年、记账 3%", () => {
+  const balance = accountBalanceAt60(1000, 75, 15, 0.03);
+  assert.ok(Math.abs(balance - 20544) < 2, `balance=${balance}`);
+  assert.ok(Math.abs(balance - 1000 * 15) > 5000);
+});
+
+test("自行投资终值", () => {
+  assert.equal(futureValueOfContributions(1000, 15, 0), 15000);
+  const fv = futureValueOfContributions(1000, 15, 0.03);
+  assert.ok(Math.abs(fv - 19157) < 2, `fv=${fv}`);
+});
+
+test("基准情景：1985 年出生、1000 元档、缴 15 年、领到 100 岁", () => {
+  const result = calculate(HEBEI, makeScenario());
+  assert.equal(result.birthYear, 1985);
+  assert.equal(result.retirementYear, 2045);
+  assert.equal(result.targetAge, 100);
+  assert.equal(result.payoutYears, 40);
+  assert.equal(result.tier, 1000);
+  assert.equal(result.years, 15);
+  assert.equal(result.totalPaid, 15000);
+  assert.equal(result.totalSubsidy, 1125);
+  assert.ok(Math.abs(result.monthlyPensionAt60 - 355.8) < 1, `monthly=${result.monthlyPensionAt60}`);
+  assert.ok(Math.abs(result.irr - 0.1166) < 0.001, `irr=${result.irr}`);
+  assert.equal(formatPct(result.irr), "11.7%");
+  assert.ok(Math.abs(result.totalReceived - 171682) < 10, `total=${result.totalReceived}`);
+  assert.equal(result.deathBenefit, 0);
+  assert.ok(result.breakEvenAge > 63 && result.breakEvenAge < 64);
+  assert.ok(result.multipleOfContributions > 11);
+});
+
+test("领得越久，年化回报越高；60 岁身故也有个人账户继承", () => {
+  const at60 = calculate(HEBEI, makeScenario({ targetAge: 60 }));
+  const at80 = calculate(HEBEI, makeScenario({ targetAge: 80 }));
+  const at100 = calculate(HEBEI, makeScenario({ targetAge: 100 }));
+  assert.ok(at60.irr > 0.03 && at60.irr < 0.05, `at60=${at60.irr}`);
+  assert.ok(Math.abs(at80.irr - 0.1093) < 0.001, `at80=${at80.irr}`);
+  assert.ok(at60.irr < at80.irr && at80.irr < at100.irr);
+  assert.ok(at60.deathBenefit > 0);
+  assert.ok(at80.deathBenefit >= 0);
+  assert.equal(at80.targetAge - 60, 20);
+});
+
+test("高档 8000 元：领到 60 / 80 / 100 岁的回报", () => {
+  const at60 = calculate(HEBEI, makeScenario({ tier: 8000, targetAge: 60 }));
+  const at80 = calculate(HEBEI, makeScenario({ tier: 8000, targetAge: 80 }));
+  const at100 = calculate(HEBEI, makeScenario({ tier: 8000, targetAge: 100 }));
+  assert.ok(Math.abs(at60.irr - 0.0315) < 0.001, `at60=${at60.irr}`);
+  assert.ok(Math.abs(at80.irr - 0.0587) < 0.001, `at80=${at80.irr}`);
+  assert.ok(Math.abs(at100.irr - 0.0728) < 0.001, `at100=${at100.irr}`);
+  assert.ok(at60.irr < at80.irr && at80.irr < at100.irr);
+});
+
+test("低档回报率高于高档：基础养老金是定额补贴", () => {
+  const irr = HEBEI.tiers.map(
+    (tier) => calculate(HEBEI, makeScenario({ tier: tier.amount })).irr,
+  );
+  for (let i = 1; i < irr.length; i++) assert.ok(irr[i]! < irr[i - 1]!);
+  assert.ok(irr[0]! > 0.19);
+  assert.ok(irr[irr.length - 1]! > 0.07 && irr[irr.length - 1]! < 0.08);
+});
+
+test("缴得久，累计到手更高，但年化回报率更低", () => {
+  const short = calculate(HEBEI, makeScenario({ years: 15 }));
+  const long = calculate(HEBEI, makeScenario({ years: 30 }));
+  assert.ok(long.totalPaid > short.totalPaid);
+  assert.ok(long.totalReceived > short.totalReceived);
+  assert.ok(long.irr < short.irr);
+  assert.equal(long.longPayBonus, 15);
+  assert.ok(Math.abs(long.irr - 0.071) < 0.002, `long=${long.irr}`);
+});
+
+test("记账利率和基础养老金越高，回报越高", () => {
+  const base = calculate(HEBEI, makeScenario());
+  const rate = calculate(HEBEI, makeScenario({ accountRate: 0.0363 }));
+  const pension = calculate(HEBEI, makeScenario({ basePension: 228 }));
+  assert.ok(rate.irr > base.irr);
+  assert.ok(pension.irr > base.irr);
+  assert.ok(Math.abs(rate.irr - 0.118) < 0.002, `rate=${rate.irr}`);
+});
+
+test("矩阵行覆盖 7 个档次", () => {
+  const row = calculateRow(HEBEI, makeScenario(), 80);
+  assert.equal(row.length, 7);
+  assert.equal(row[3]!.tier, 1000);
+  assert.ok(Math.abs(row[3]!.irr - 0.1093) < 0.001);
+  assert.ok(row[0]!.irr > row[6]!.irr);
+});
+
+test("边界情况不产生 NaN", () => {
+  const low = calculate(
+    HEBEI,
+    makeScenario({ birthYear: 1960, tier: 200, years: 15, targetAge: 60 }),
+  );
+  const high = calculate(
+    HEBEI,
+    makeScenario({ birthYear: 2010, tier: 8000, years: 40, targetAge: 100 }),
+  );
+  for (const result of [low, high]) {
+    assert.ok(Number.isFinite(result.irr));
+    assert.ok(result.irr > 0);
+    assert.ok(Number.isFinite(result.totalReceived));
+  }
+});
