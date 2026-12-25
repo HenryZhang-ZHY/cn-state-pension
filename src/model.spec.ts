@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  CN_PROVINCES,
   HEBEI,
+  PROVINCES,
   accountBalanceAt60,
   calculate,
   calculateRow,
@@ -9,6 +11,29 @@ import {
   futureValueOfContributions,
   makeScenario,
 } from "./model.ts";
+
+test("已接入地区：参数完整且默认情景可计算", () => {
+  for (const policy of Object.values(PROVINCES)) {
+    assert.ok(policy.tiers.length > 0, policy.id);
+    assert.ok(policy.tiers.some((tier) => tier.amount === policy.defaultTier), policy.id);
+    assert.ok(policy.sources.length > 0, policy.id);
+    assert.ok(policy.basePension > 0, policy.id);
+    const result = calculate(
+      policy,
+      makeScenario({
+        tier: policy.defaultTier,
+        accountRate: policy.accountRateBaseline,
+        basePension: policy.basePension,
+      }),
+    );
+    assert.ok(Number.isFinite(result.irr), policy.id);
+    assert.ok(result.irr > 0, policy.id);
+  }
+  assert.equal(
+    CN_PROVINCES.filter((province) => province.ready).length,
+    Object.keys(PROVINCES).length,
+  );
+});
 
 test("河北缴费档次与补贴", () => {
   assert.deepEqual(

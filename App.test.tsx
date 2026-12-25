@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
 
-test("默认情景：领到 100 岁的确定性回报", async () => {
+test("默认情景：河北 1985 年出生、1000 元档、领到 100 岁", async () => {
   const app = await open("./App.tsx", { width: 1280, height: 1900 });
   expect(app.texts()).toContain("CN State Pension");
   expect(app.texts("id:hero-irr")).toEqual(["11.7%"]);
@@ -8,6 +8,8 @@ test("默认情景：领到 100 岁的确定性回报", async () => {
   expect(app.texts("id:hero-monthly")).toEqual(["356 元"]);
   expect(app.texts("id:hero-total")).toEqual(["171,682 元"]);
   expect(app.texts()).toContain("领取年龄 × 缴费档次");
+  expect(app.texts()).not.toContain("当前");
+  expect(app.shows("id:target-age-slider")).toBe(false);
 });
 
 test("切换缴费档次后，结果和对比条同步更新", async () => {
@@ -19,30 +21,26 @@ test("切换缴费档次后，结果和对比条同步更新", async () => {
   expect(app.texts("id:bar-8000").join("")).toContain("7.3%");
 });
 
-test("切换领取年龄：80 岁与 60 岁", async () => {
-  const app = await open("./App.tsx", { width: 1280, height: 1900 });
-  await app.press("id:age-80");
-  expect(app.texts("id:hero-irr")).toEqual(["10.9%"]);
-  expect(app.texts("id:hero-payout")).toEqual(["20 年"]);
-  expect(app.texts("id:hero-total")).toEqual(["85,631 元"]);
-  expect(app.texts()).toContain("领到 80 岁 · 2045 年开始领取");
-
-  await app.press("id:age-60");
-  expect(app.texts("id:hero-irr")).toEqual(["3.8%"]);
-  expect(app.texts("id:hero-payout")).toEqual(["0 年"]);
-  expect(app.texts("id:hero-total")).toEqual(["20,544 元"]);
-  expect(app.texts()).toContain("领到 60 岁累计到手");
-  expect(app.texts()).toContain("60 → 60 岁");
+test("整页可以滚动到口径与来源", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 760 });
+  const before = app.layout("id:method-toggle");
+  expect(before).not.toBeNull();
+  await app.scroll("id:page-scroll", 600);
+  const after = app.layout("id:method-toggle");
+  expect(after).not.toBeNull();
+  expect((before!.y - after!.y) > 250).toBe(true);
+  await app.press("id:method-toggle");
+  expect(app.texts()).toContain("计算口径");
 });
 
-test("点击矩阵格子切换领取年龄与档次", async () => {
+test("点击矩阵格子只切换档次，完整年龄表不设当前行", async () => {
   const app = await open("./App.tsx", { width: 1280, height: 3200 });
   await app.press("id:matrix-cell-60-3000");
-  expect(app.texts("id:hero-irr")).toEqual(["3.3%"]);
-  expect(app.texts("id:hero-payout")).toEqual(["0 年"]);
-  expect(app.texts("id:hero-total")).toEqual(["59,051 元"]);
+  expect(app.texts("id:hero-irr")).toEqual(["8.6%"]);
+  expect(app.texts("id:hero-payout")).toEqual(["40 年"]);
+  expect(app.texts("id:hero-total")).toEqual(["304,657 元"]);
   expect(app.texts()).toContain("1985 年出生 · 3,000 元档 · 缴 15 年");
-  expect(app.texts()).toContain("领到 60 岁 · 2045 年开始领取");
+  expect(app.texts()).toContain("领到 100 岁 · 2045 年开始领取");
 });
 
 test("出生年份可直接输入，用于确定退休年份", async () => {
@@ -70,16 +68,36 @@ test("高级假设：切到 2026 年现行记账利率", async () => {
   expect(app.texts("id:hero-irr")).toEqual(["11.8%"]);
 });
 
-test("地区选择器覆盖全国 31 个省级地区，当前开放河北", async () => {
+test("地区选择器：全国 33 个地区，9 个已开放", async () => {
   const app = await open("./App.tsx", { width: 1280, height: 1900 });
   await app.press("id:province-trigger");
   expect(app.texts()).toContain("选择地区");
-  expect(app.texts()).toContain("已覆盖 1 / 31 个省级地区");
+  expect(app.texts()).toContain("已覆盖 9 / 33 个地区 · 31 省 + 2 市");
   expect(app.texts("id:province-hebei").join("")).toContain("河北");
-  expect(app.texts("id:province-hebei").join("")).toContain("已覆盖");
-  expect(app.texts("id:province-shandong").join("")).toContain("山东");
+  expect(app.texts("id:province-shenzhen").join("")).toContain("深圳");
   await app.press("id:province-hebei");
   expect(app.texts()).not.toContain("选择地区");
+});
+
+test("北上广深与山河四省：逐一切换并重算", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 1900 });
+  const cases = [
+    ["beijing", "北京市", "15.7%"],
+    ["shanghai", "上海市", "19.3%"],
+    ["guangzhou", "广州市", "12.2%"],
+    ["shenzhen", "深圳市", "15.1%"],
+    ["shandong", "山东省", "11.8%"],
+    ["shanxi", "山西省", "11.2%"],
+    ["henan", "河南省", "11.6%"],
+    ["guangdong", "广东省", "11.4%"],
+    ["hebei", "河北省", "11.7%"],
+  ];
+  for (const [id, name, irr] of cases) {
+    await app.press("id:province-trigger");
+    await app.press(`id:province-${id}`);
+    expect(app.texts()).toContain(name);
+    expect(app.texts("id:hero-irr")).toEqual([irr]);
+  }
 });
 
 test("口径与来源默认收起，可展开", async () => {
@@ -96,5 +114,5 @@ test("手机宽度下正常渲染", async () => {
   expect(app.texts()).toContain("CN State Pension");
   expect(app.texts()).toContain("测算条件");
   expect(app.texts("id:hero-irr")).toEqual(["11.7%"]);
-  expect(app.texts()).toContain("领取到");
+  expect(app.texts()).toContain("各档次年化回报");
 });

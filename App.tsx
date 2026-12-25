@@ -29,7 +29,6 @@ import {
   PROVINCES,
   provinceById,
   TARGET_AGE_MAX,
-  TARGET_AGE_MIN,
   TARGET_AGES,
   YEARS_MAX,
   YEARS_MIN,
@@ -63,7 +62,6 @@ const TABLE_WIDTH = 1080;
 const TABLE_FIRST_COL = 152;
 const TABLE_TIER_COL = 132;
 const TABLE_BODY_HEIGHT = 520;
-const AGE_PRESETS = [60, 70, 80, 90, 100];
 
 const S = {
   page: { flexGrow: 1, backgroundColor: C.bg, width: "100%" },
@@ -104,34 +102,6 @@ const METHOD_BULLETS = [
   "领取期间账户余额继续计息并逐月扣减；身故时剩余余额可继承。",
   "不使用预期寿命、生命表或生存概率；60–100 岁每年单独计算。",
   "未计未来待遇上调、通胀和集体补助，所有金额按今天购买力计算。",
-];
-
-const SOURCES = [
-  {
-    title: "河北省城乡居民基本养老保险政策解读丨个人缴的多，政府补的多",
-    meta: "河北新闻网 · 2026-11-26 · 缴费档次与补贴",
-    href: "https://sjz.hebnews.cn/2026-11/26/content_9585632.htm",
-  },
-  {
-    title: "河北省城乡居民基本养老保险政策解读丨城乡居民养老金怎么算？",
-    meta: "河北新闻网 · 2026-11-26 · 基础养老金、计发系数、年限与高龄加发",
-    href: "https://sjz.hebnews.cn/2026-11/26/content_9585660.htm",
-  },
-  {
-    title: "秦皇岛市推进城乡居民养老保险集体补助试点",
-    meta: "河北新闻网 · 2026-12-23 · 2026 年 7 月起基础养老金提高至 208 元",
-    href: "https://qhd.hebnews.cn/2026-12/23/content_9595549.htm",
-  },
-  {
-    title: "滦南县：算好养老增值账 提档缴费稳稳托起“夕阳红”",
-    meta: "环渤海新闻网 · 2026-12-25 · 2026 年记账利率 3.63%",
-    href: "https://tangshan.huanbohainews.com.cn/2026-12/25/content_50571679.html",
-  },
-  {
-    title: "石家庄市政府留言回复：河北省近十年城乡居民养老保险个人账户记账利率",
-    meta: "石家庄市人民政府 · 2025-09-19 · 2016–2025 年历史利率",
-    href: "https://www.sjz.gov.cn/zmhd/zfxxdetail.jsp?id=569274",
-  },
 ];
 
 const PROVINCE_GROUPS = PROVINCE_REGIONS.map((region) => ({
@@ -304,7 +274,6 @@ function App() {
   const birthYearText = signal("1985");
   const tierAmount = signal(1000);
   const years = signal(15);
-  const targetAge = signal(TARGET_AGE_MAX);
   const accountRate = signal(provinceById("hebei").accountRateBaseline);
   const basePension = signal(provinceById("hebei").basePension);
   const compareRate = signal(0.03);
@@ -327,16 +296,13 @@ function App() {
       accountRate: accountRate(),
       basePension: basePension(),
       compareRate: compareRate(),
-      targetAge: targetAge(),
+      targetAge: TARGET_AGE_MAX,
     }),
   );
   const result = computed(() => calculate(province(), scenario()));
 
   const tierOptions = computed(() =>
     province().tiers.map((tier) => ({ ...tier, active: tierAmount() === tier.amount })),
-  );
-  const ageOptions = computed(() =>
-    AGE_PRESETS.map((age) => ({ age, active: targetAge() === age })),
   );
   const tierBars = computed(() =>
     province().tiers.map((tier) => {
@@ -396,12 +362,13 @@ function App() {
 
   function reset() {
     const policy = province();
-    const defaultTier = policy.tiers.find((tier) => tier.amount === 1000)?.amount ?? policy.tiers[0]!.amount;
+    const defaultTier = policy.tiers.some((tier) => tier.amount === policy.defaultTier)
+      ? policy.defaultTier
+      : policy.tiers[0]!.amount;
     batch(() => {
       setBirthYear(1985);
       tierAmount.set(defaultTier);
       years.set(15);
-      targetAge.set(TARGET_AGE_MAX);
       accountRate.set(policy.accountRateBaseline);
       basePension.set(policy.basePension);
       compareRate.set(0.03);
@@ -409,17 +376,16 @@ function App() {
     });
   }
 
-  function pickCell(age: number, tier: number) {
-    batch(() => {
-      targetAge.set(age);
-      tierAmount.set(tier);
-    });
+  function pickTier(tier: number) {
+    tierAmount.set(tier);
   }
 
   function selectProvince(id: string) {
     if (PROVINCES[id] === undefined) return;
     const policy = PROVINCES[id]!;
-    const defaultTier = policy.tiers.find((tier) => tier.amount === 1000)?.amount ?? policy.tiers[0]!.amount;
+    const defaultTier = policy.tiers.some((tier) => tier.amount === policy.defaultTier)
+      ? policy.defaultTier
+      : policy.tiers[0]!.amount;
     batch(() => {
       provinceId.set(id);
       tierAmount.set(defaultTier);
@@ -430,8 +396,8 @@ function App() {
   }
 
   return (
-    <View style={S.page}>
-      <Scroll testID="page-scroll" style={{ flexGrow: 1 }} scrollbar>
+    <View style={[S.page, { height: windowSize().height }]}>
+      <Scroll testID="page-scroll" style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }} scrollbar>
         <View
           style={[
             S.content,
@@ -530,7 +496,7 @@ function App() {
                   {`${birthYear()} 年出生 · ${formatInt(tierAmount())} 元档 · 缴 ${years()} 年`}
                 </Text>
                 <Text style={{ fontSize: 13, color: C.muted }}>
-                  {`领到 ${targetAge()} 岁 · ${result().retirementYear} 年开始领取`}
+                  {`领到 ${result().targetAge} 岁 · ${result().retirementYear} 年开始领取`}
                 </Text>
               </View>
 
@@ -562,7 +528,7 @@ function App() {
                 <Metric
                   label="领取年限"
                   value={() => formatYears(result().payoutYears)}
-                  note={() => `60 → ${targetAge()} 岁`}
+                  note={() => `60 → ${result().targetAge} 岁`}
                   testID="hero-payout"
                   compact={compact}
                 />
@@ -580,7 +546,7 @@ function App() {
                   compact={compact}
                 />
                 <Metric
-                  label={`领到 ${targetAge()} 岁累计到手`}
+                  label={`领到 ${result().targetAge} 岁累计到手`}
                   value={() => `${formatInt(result().totalReceived)} 元`}
                   note={() => `个人缴费的 ${result().multipleOfContributions.toFixed(1)} 倍`}
                   testID="hero-total"
@@ -718,7 +684,7 @@ function App() {
                   }}
                 >
                   <Text style={S.label}>缴费档次</Text>
-                  <Text style={S.tiny}>含政府补贴</Text>
+                  <Text style={[S.tiny, { flexShrink: 1, textAlign: "right" }]}>{province().contributionNote ?? "含政府补贴"}</Text>
                 </View>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                   <Each of={tierOptions()} key={(option) => option.amount}>
@@ -771,56 +737,6 @@ function App() {
                     borderColor: C.surface,
                   }}
                 />
-              </View>
-
-              {/* 领取年龄 */}
-              <View style={{ gap: 6 }}>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "baseline",
-                    justifyContent: "space-between",
-                    gap: 8,
-                  }}
-                >
-                  <Text style={S.label}>领取到</Text>
-                  <Text style={{ fontSize: 13, fontWeight: "700", color: C.ink, fontVariant: TABULAR }}>
-                    {`${targetAge()} 岁`}
-                  </Text>
-                </View>
-                <Slider
-                  testID="target-age-slider"
-                  value={targetAge()}
-                  min={TARGET_AGE_MIN}
-                  max={TARGET_AGE_MAX}
-                  step={1}
-                  onChange={({ value }) => targetAge.set(Math.round(Number(value)))}
-                  style={{ width: "100%" }}
-                  trackStyle={{ height: 24, justifyContent: "center" }}
-                  indicatorStyle={{ height: 3, borderRadius: 2, backgroundColor: C.border }}
-                  rangeStyle={{ height: 3, borderRadius: 2, backgroundColor: C.accent }}
-                  thumbStyle={{
-                    width: 15,
-                    height: 15,
-                    borderRadius: 8,
-                    backgroundColor: C.accent,
-                    borderWidth: 2,
-                    borderColor: C.surface,
-                  }}
-                />
-                <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 2 }}>
-                  <Each of={ageOptions()} key={(option) => option.age}>
-                    {(option) => (
-                      <TextButton
-                        testID={`age-${option().age}`}
-                        label={`${option().age} 岁`}
-                        active={() => option().active}
-                        onPress={() => targetAge.set(option().age)}
-                        style={{ flexGrow: 1 }}
-                      />
-                    )}
-                  </Each>
-                </View>
               </View>
 
               {/* 高级假设 */}
@@ -930,6 +846,9 @@ function App() {
                           borderColor: C.surface,
                         }}
                       />
+                      <If when={province().basePensionNote !== undefined}>
+                        <Text style={S.tiny}>{province().basePensionNote}</Text>
+                      </If>
                     </View>
                   </View>
                 </If>
@@ -941,7 +860,7 @@ function App() {
           <View style={{ gap: 10 }}>
             <SectionHeader
               title="各档次年化回报"
-              right={() => `领到 ${targetAge()} 岁 · 缴 ${years()} 年 · 金线 ${formatPct(compareRate())}`}
+              right={() => `领到 ${result().targetAge} 岁 · 缴 ${years()} 年 · 金线 ${formatPct(compareRate())}`}
             />
             <View>
               <Each of={tierBars()} key={(bar) => bar.amount}>
@@ -1037,7 +956,7 @@ function App() {
                 </View>
                 <Text style={S.tiny}>颜色越深回报越高</Text>
                 <Text style={S.tiny}>·</Text>
-                <Text style={S.tiny}>点击切换</Text>
+                <Text style={S.tiny}>点击选档</Text>
               </View>
             </View>
 
@@ -1094,65 +1013,6 @@ function App() {
                     </Each>
                   </View>
 
-                  {/* 当前行固定 */}
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "stretch",
-                      backgroundColor: C.surfaceQuiet,
-                      borderBottomWidth: 1,
-                      borderBottomColor: C.borderStrong,
-                    }}
-                  >
-                    <View
-                      style={{
-                        width: TABLE_FIRST_COL,
-                        paddingHorizontal: 10,
-                        paddingVertical: 6,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 6,
-                      }}
-                    >
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                        <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: C.ink }} />
-                        <Text style={{ fontSize: 12.5, fontWeight: "800", color: C.ink, fontVariant: TABULAR }}>
-                          {targetAge()}
-                        </Text>
-                      </View>
-                      <Text style={{ fontSize: 10.5, color: C.muted }}>当前</Text>
-                    </View>
-                    <Each of={tierBars()} key={(bar) => bar.amount}>
-                      {(bar) => (
-                        <View
-                          style={[
-                            {
-                              width: TABLE_TIER_COL,
-                              minHeight: 38,
-                              alignItems: "center",
-                              justifyContent: "center",
-                              borderLeftWidth: 1,
-                              borderLeftColor: C.border,
-                            },
-                            heatColor(bar().irr),
-                          ]}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 12,
-                              fontWeight: bar().active ? "800" : "700",
-                              color: heatColor(bar().irr).color,
-                              fontVariant: TABULAR,
-                            }}
-                          >
-                            {formatPct(bar().irr)}
-                          </Text>
-                        </View>
-                      )}
-                    </Each>
-                  </View>
-
                   <Scroll testID="table-scroll" style={{ height: TABLE_BODY_HEIGHT }} scrollbar>
                     <Each of={matrix()} key={(row) => row.age}>
                       {(row) => (
@@ -1174,14 +1034,14 @@ function App() {
                               alignItems: "center",
                               justifyContent: "space-between",
                               gap: 6,
-                              backgroundColor: targetAge() === row().age ? C.accentSoft : C.surface,
+                              backgroundColor: C.surface,
                             }}
                           >
                             <Text
                               style={{
                                 fontSize: 13,
                                 fontWeight: "700",
-                                color: targetAge() === row().age ? C.accent : C.ink,
+                                color: C.ink,
                                 fontVariant: TABULAR,
                               }}
                             >
@@ -1190,7 +1050,7 @@ function App() {
                             <Text
                               style={{
                                 fontSize: 10.5,
-                                color: targetAge() === row().age ? C.accent : C.faint,
+                                color: C.faint,
                               }}
                             >
                               {`${row().payoutYears} 年`}
@@ -1198,46 +1058,37 @@ function App() {
                           </View>
 
                           <Each of={row().cells} key={(cell) => cell.tier}>
-                            {(cell) => {
-                              const selected =
-                                targetAge() === row().age && tierAmount() === cell().tier;
-                              return (
-                                <View
-                                  testID={`matrix-cell-${row().age}-${cell().tier}`}
-                                  role="button"
-                                  accessibilityLabel={`领到 ${row().age} 岁，${cell().tier} 元档，年化回报 ${formatPct(cell().irr)}`}
-                                  onPress={() => pickCell(row().age, cell().tier)}
-                                  activeStyle={{ opacity: 0.72 }}
-                                  style={[
-                                    {
-                                      width: TABLE_TIER_COL,
-                                      minHeight: 39,
-                                      alignItems: "center",
-                                      justifyContent: "center",
-                                      borderLeftWidth: 1,
-                                      borderLeftColor: C.border,
-                                    },
-                                    heatColor(cell().irr),
-                                    selected && {
-                                      borderWidth: 2,
-                                      borderColor: C.ink,
-                                      borderRadius: 4,
-                                    },
-                                  ]}
+                            {(cell) => (
+                              <View
+                                testID={`matrix-cell-${row().age}-${cell().tier}`}
+                                role="button"
+                                accessibilityLabel={`领到 ${row().age} 岁，${cell().tier} 元档，年化回报 ${formatPct(cell().irr)}`}
+                                onPress={() => pickTier(cell().tier)}
+                                activeStyle={{ opacity: 0.72 }}
+                                style={[
+                                  {
+                                    width: TABLE_TIER_COL,
+                                    minHeight: 39,
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    borderLeftWidth: 1,
+                                    borderLeftColor: C.border,
+                                  },
+                                  heatColor(cell().irr),
+                                ]}
+                              >
+                                <Text
+                                  style={{
+                                    fontSize: 12,
+                                    fontWeight: "700",
+                                    color: heatColor(cell().irr).color,
+                                    fontVariant: TABULAR,
+                                  }}
                                 >
-                                  <Text
-                                    style={{
-                                      fontSize: 12,
-                                      fontWeight: selected ? "800" : "700",
-                                      color: selected ? C.white : heatColor(cell().irr).color,
-                                      fontVariant: TABULAR,
-                                    }}
-                                  >
-                                    {formatPct(cell().irr)}
-                                  </Text>
-                                </View>
-                              );
-                            }}
+                                  {formatPct(cell().irr)}
+                                </Text>
+                              </View>
+                            )}
                           </Each>
                         </View>
                       )}
@@ -1250,7 +1101,7 @@ function App() {
 
           {/* ── 对比 ─────────────────────────────────────────────── */}
           <View style={{ gap: 14 }}>
-            <SectionHeader title="和金融产品比" right={() => `按领到 ${targetAge()} 岁计算`} />
+            <SectionHeader title="和金融产品比" right={() => `按领到 ${result().targetAge} 岁计算`} />
             <View
               style={{
                 flexDirection: compact() ? "column" : "row",
@@ -1382,7 +1233,7 @@ function App() {
                   }}
                 >
                   <Text style={{ flexGrow: 1, fontSize: 12.5, color: C.inkSoft }}>
-                    {`领到 ${targetAge()} 岁累计到手`}
+                    {`领到 ${result().targetAge} 岁累计到手`}
                   </Text>
                   <Text
                     style={{
@@ -1446,7 +1297,7 @@ function App() {
                 <View style={{ flexDirection: "row", gap: 10, alignItems: "stretch", paddingTop: 4 }}>
                   <View style={{ width: 2, backgroundColor: C.accent, borderRadius: 1 }} />
                   <Text style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, fontSize: 13, lineHeight: 20, color: C.ink }}>
-                    {`领到 ${targetAge()} 岁，居民养老年化 ${formatPct(result().irr)}，比 ${formatPct(compareRate())} 对比收益${gapText()}。`}
+                    {`领到 ${result().targetAge} 岁，居民养老年化 ${formatPct(result().irr)}，比 ${formatPct(compareRate())} 对比收益${gapText()}。`}
                   </Text>
                 </View>
               </View>
@@ -1497,7 +1348,7 @@ function App() {
 
                 <View style={{ flexGrow: 1, flexBasis: compact() ? undefined : 0, gap: 2 }}>
                   <Text style={{ fontSize: 12, fontWeight: "700", color: C.inkSoft, marginBottom: 4 }}>数据来源</Text>
-                  <Each of={SOURCES} key={(source) => source.href}>
+                  <Each of={province().sources} key={(source) => source.href}>
                     {(source) => (
                       <View style={{ borderBottomWidth: 1, borderBottomColor: C.border }}>
                         <SourceLink
@@ -1564,6 +1415,7 @@ function App() {
               borderColor: C.border,
               padding: compact() ? 18 : 26,
               gap: 14,
+              maxHeight: Math.max(320, windowSize().height - 48),
             }}
           >
             <View
@@ -1576,7 +1428,7 @@ function App() {
             >
               <View style={{ gap: 2 }}>
                 <Text style={{ fontSize: 20, fontWeight: "700", color: C.ink }}>选择地区</Text>
-                <Text style={S.tiny}>{`已覆盖 ${readyCount} / ${CN_PROVINCES.length} 个省级地区`}</Text>
+                <Text style={S.tiny}>{`已覆盖 ${readyCount} / ${CN_PROVINCES.length} 个地区 · 31 省 + 2 市`}</Text>
               </View>
               <View
                 testID="province-close"
@@ -1589,7 +1441,13 @@ function App() {
               </View>
             </View>
 
-            <Scroll style={{ maxHeight: compact() ? 500 : 560 }} scrollbar>
+            <Scroll
+              style={{
+                maxHeight: Math.max(220, windowSize().height - (compact() ? 170 : 180)),
+                flexShrink: 1,
+              }}
+              scrollbar
+            >
               <View style={{ gap: 16, paddingRight: 4 }}>
                 <Each of={PROVINCE_GROUPS} key={(group) => group.region}>
                   {(group) => (
