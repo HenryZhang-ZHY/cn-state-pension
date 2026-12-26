@@ -317,6 +317,7 @@ function App() {
       years: years(),
       accountRate: accountRate(),
       basePension: basePension(),
+      compareRate: compareRate(),
     });
     return TARGET_AGES.map((age) => ({
       age,
@@ -324,6 +325,17 @@ function App() {
       cells: calculateRow(province(), base, age),
     }));
   });
+
+  const comparisonRows = computed(() =>
+    matrix().map((row) => {
+      const cell = row.cells.find((item) => item.tier === tierAmount()) ?? row.cells[0]!;
+      return { age: row.age, payoutYears: row.payoutYears, ...cell };
+    }),
+  );
+  const criticalAge = computed(() => comparisonRows().find((row) => row.wealthDifference >= 0)?.age ?? null);
+  const maxAbsDifference = computed(() =>
+    Math.max(1, ...comparisonRows().map((row) => Math.abs(row.wealthDifference))),
+  );
 
   const accountPresets = computed(() => [
     { rate: 0.02, label: "保守 2%" },
@@ -1101,7 +1113,10 @@ function App() {
 
           {/* ── 对比 ─────────────────────────────────────────────── */}
           <View style={{ gap: 14 }}>
-            <SectionHeader title="和金融产品比" right={() => `按领到 ${result().targetAge} 岁计算`} />
+            <SectionHeader
+              title="和金融产品比"
+              right={() => `按领到不同年龄逐年对比 · ${tierAmount()} 元档`}
+            />
             <View
               style={{
                 flexDirection: compact() ? "column" : "row",
@@ -1109,7 +1124,7 @@ function App() {
                 gap: compact() ? 24 : 40,
               }}
             >
-              <View style={{ flexGrow: 0.8, flexBasis: compact() ? undefined : 0, gap: 8 }}>
+              <View style={{ flexGrow: 0.62, flexBasis: compact() ? undefined : 0, gap: 8 }}>
                 <View
                   style={{
                     flexDirection: "row",
@@ -1156,11 +1171,43 @@ function App() {
                   </Each>
                 </View>
                 <Text style={S.tiny}>常见参照，可拖到自己的实际收益</Text>
+
+                <View style={{ height: 1, backgroundColor: C.border, marginTop: 6 }} />
+
+                <View style={{ gap: 3, paddingTop: 4 }}>
+                  <Text style={S.label}>临界年龄</Text>
+                  <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+                    <Text
+                      testID="critical-age"
+                      style={{
+                        fontSize: compact() ? 42 : 50,
+                        lineHeight: compact() ? 48 : 56,
+                        fontWeight: "800",
+                        color: C.accent,
+                        fontVariant: TABULAR,
+                        letterSpacing: -1,
+                      }}
+                    >
+                      {criticalAge() ?? "100+"}
+                    </Text>
+                    <Text style={{ fontSize: 13, color: C.muted }}>岁</Text>
+                  </View>
+                  <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.inkSoft }}>
+                    {criticalAge() === null
+                      ? `到 100 岁，居民养老的期末财富仍未超过 ${formatPct(compareRate())} 自行投资。`
+                      : criticalAge() === 60
+                        ? `60 岁时，居民养老的期末财富已经超过 ${formatPct(compareRate())} 自行投资。`
+                        : `活过 ${criticalAge()} 岁，居民养老的期末财富超过 ${formatPct(compareRate())} 自行投资。`}
+                  </Text>
+                  <Text style={S.tiny}>
+                    两边都按对比收益率复利到同一年龄；居民养老领到的钱也按该收益率再投资。
+                  </Text>
+                </View>
               </View>
 
               <View
                 style={{
-                  flexGrow: 1.2,
+                  flexGrow: 1.38,
                   flexBasis: compact() ? undefined : 0,
                   borderLeftWidth: compact() ? 0 : 1,
                   borderLeftColor: C.border,
@@ -1168,138 +1215,166 @@ function App() {
                   borderTopWidth: compact() ? 1 : 0,
                   borderTopColor: C.border,
                   paddingTop: compact() ? 18 : 0,
-                  gap: 10,
                 }}
               >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "baseline",
-                    gap: 8,
-                    paddingBottom: 6,
-                    borderBottomWidth: 1,
-                    borderBottomColor: C.borderStrong,
-                  }}
-                >
-                  <Text style={[S.tiny, { flexGrow: 1 }]}>指标</Text>
-                  <Text style={[S.tiny, { width: compact() ? 92 : 118, textAlign: "right" }]}>居民养老</Text>
-                  <Text style={[S.tiny, { width: compact() ? 92 : 118, textAlign: "right" }]}>自行投资</Text>
-                </View>
+                <If when={compact()}>
+                  <Text style={[S.tiny, { marginBottom: 8 }]}>左右滑动查看差额与 IRR</Text>
+                </If>
+                <Scroll horizontal style={{ width: "100%" }}>
+                  <View style={{ width: 620, minWidth: 620 }}>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "baseline",
+                        gap: 8,
+                        paddingBottom: 7,
+                        borderBottomWidth: 1,
+                        borderBottomColor: C.borderStrong,
+                      }}
+                    >
+                      <Text style={[S.tiny, { width: 78 }]}>领取到</Text>
+                      <Text style={[S.tiny, { width: 134, textAlign: "right" }]}>居民养老期末财富</Text>
+                      <Text style={[S.tiny, { width: 112, textAlign: "right" }]}>自行投资</Text>
+                      <Text style={[S.tiny, { flexGrow: 1, textAlign: "center" }]}>差额（居民 − 自行）</Text>
+                      <Text style={[S.tiny, { width: 52, textAlign: "right" }]}>IRR</Text>
+                    </View>
 
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "baseline",
-                    gap: 8,
-                    paddingBottom: 9,
-                    borderBottomWidth: 1,
-                    borderBottomColor: C.border,
-                  }}
-                >
-                  <Text style={{ flexGrow: 1, fontSize: 12.5, color: C.inkSoft }}>60 岁个人账户</Text>
-                  <Text
-                    style={{
-                      width: compact() ? 92 : 118,
-                      textAlign: "right",
-                      fontSize: 15,
-                      fontWeight: "700",
-                      color: C.ink,
-                      fontVariant: TABULAR,
-                    }}
-                  >
-                    {`${formatInt(result().balanceAt60)} 元`}
-                  </Text>
-                  <Text
-                    style={{
-                      width: compact() ? 92 : 118,
-                      textAlign: "right",
-                      fontSize: 13,
-                      color: C.muted,
-                      fontVariant: TABULAR,
-                    }}
-                  >
-                    {`${formatInt(result().balanceAt60 / result().accountVsSelfInvest)} 元`}
-                  </Text>
-                </View>
+                    <Scroll testID="compare-scroll" style={{ height: 400 }} scrollbar>
+                      <Each of={comparisonRows()} key={(row) => row.age}>
+                        {(row) => {
+                          const diff = () => row().wealthDifference;
+                          const halfWidth = () => Math.min(50, (Math.abs(diff()) / maxAbsDifference()) * 50);
+                          const isCritical = () => criticalAge() === row().age;
+                          return (
+                            <View
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 8,
+                                minHeight: 36,
+                                borderBottomWidth: 1,
+                                borderBottomColor: C.border,
+                              }}
+                            >
+                              <View style={{ width: 78, gap: 1 }}>
+                                <Text
+                                  style={{
+                                    fontSize: 13,
+                                    fontWeight: isCritical() ? "800" : "700",
+                                    color: isCritical() ? C.accent : C.ink,
+                                    fontVariant: TABULAR,
+                                  }}
+                                >
+                                  {row().age}
+                                </Text>
+                                <Text
+                                  style={{
+                                    fontSize: 10,
+                                    color: isCritical() ? C.accent : C.faint,
+                                    fontWeight: isCritical() ? "700" : "400",
+                                  }}
+                                >
+                                  {isCritical() ? "临界" : `${row().payoutYears} 年`}
+                                </Text>
+                              </View>
 
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "baseline",
-                    gap: 8,
-                    paddingBottom: 9,
-                    borderBottomWidth: 1,
-                    borderBottomColor: C.border,
-                  }}
-                >
-                  <Text style={{ flexGrow: 1, fontSize: 12.5, color: C.inkSoft }}>
-                    {`领到 ${result().targetAge} 岁累计到手`}
-                  </Text>
-                  <Text
-                    style={{
-                      width: compact() ? 92 : 118,
-                      textAlign: "right",
-                      fontSize: 15,
-                      fontWeight: "700",
-                      color: C.ink,
-                      fontVariant: TABULAR,
-                    }}
-                  >
-                    {`${formatInt(result().totalReceived)} 元`}
-                  </Text>
-                  <Text
-                    style={{
-                      width: compact() ? 92 : 118,
-                      textAlign: "right",
-                      fontSize: 13,
-                      color: C.muted,
-                      fontVariant: TABULAR,
-                    }}
-                  >
-                    {`${formatInt(result().totalReceived / result().totalVsSelfInvest)} 元`}
-                  </Text>
-                </View>
+                              <Text
+                                style={{
+                                  width: 134,
+                                  textAlign: "right",
+                                  fontSize: 13,
+                                  fontWeight: "600",
+                                  color: C.ink,
+                                  fontVariant: TABULAR,
+                                }}
+                              >
+                                {`${formatInt(row().residentTerminalWealth)} 元`}
+                              </Text>
 
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "baseline",
-                    gap: 8,
-                    paddingBottom: 4,
-                  }}
-                >
-                  <Text style={{ flexGrow: 1, fontSize: 12.5, color: C.inkSoft }}>年化复利</Text>
-                  <Text
-                    style={{
-                      width: compact() ? 92 : 118,
-                      textAlign: "right",
-                      fontSize: 15,
-                      fontWeight: "800",
-                      color: C.accent,
-                      fontVariant: TABULAR,
-                    }}
-                  >
-                    {formatPct(result().irr)}
-                  </Text>
-                  <Text
-                    style={{
-                      width: compact() ? 92 : 118,
-                      textAlign: "right",
-                      fontSize: 13,
-                      color: C.muted,
-                      fontVariant: TABULAR,
-                    }}
-                  >
-                    {formatPct(compareRate())}
-                  </Text>
-                </View>
+                              <Text
+                                style={{
+                                  width: 112,
+                                  textAlign: "right",
+                                  fontSize: 13,
+                                  color: C.muted,
+                                  fontVariant: TABULAR,
+                                }}
+                              >
+                                {`${formatInt(row().selfInvestAtTarget)} 元`}
+                              </Text>
 
-                <View style={{ flexDirection: "row", gap: 10, alignItems: "stretch", paddingTop: 4 }}>
-                  <View style={{ width: 2, backgroundColor: C.accent, borderRadius: 1 }} />
-                  <Text style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, fontSize: 13, lineHeight: 20, color: C.ink }}>
-                    {`领到 ${result().targetAge} 岁，居民养老年化 ${formatPct(result().irr)}，比 ${formatPct(compareRate())} 对比收益${gapText()}。`}
-                  </Text>
-                </View>
+                              <View
+                                style={{
+                                  flexGrow: 1,
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  gap: 8,
+                                }}
+                              >
+                                <View
+                                  style={{
+                                    flexGrow: 1,
+                                    height: 6,
+                                    backgroundColor: C.track,
+                                    borderRadius: 2,
+                                    position: "relative",
+                                  }}
+                                >
+                                  <View
+                                    style={{
+                                      position: "absolute",
+                                      left: "50%",
+                                      top: 0,
+                                      bottom: 0,
+                                      width: 1,
+                                      backgroundColor: C.borderStrong,
+                                    }}
+                                  />
+                                  <View
+                                    style={{
+                                      position: "absolute",
+                                      left: `${diff() >= 0 ? 50 : 50 - halfWidth()}%`,
+                                      top: 0,
+                                      bottom: 0,
+                                      width: `${halfWidth()}%`,
+                                      borderRadius: 2,
+                                      backgroundColor: diff() >= 0 ? C.accent : C.muted,
+                                    }}
+                                  />
+                                </View>
+                                <Text
+                                  style={{
+                                    width: 68,
+                                    textAlign: "right",
+                                    fontSize: 11.5,
+                                    fontWeight: "600",
+                                    color: diff() >= 0 ? C.accent : C.muted,
+                                    fontVariant: TABULAR,
+                                  }}
+                                >
+                                  {`${diff() >= 0 ? "+" : "−"}${formatInt(Math.abs(diff()))}`}
+                                </Text>
+                              </View>
+
+                              <Text
+                                style={{
+                                  width: 52,
+                                  textAlign: "right",
+                                  fontSize: 13,
+                                  fontWeight: "700",
+                                  color: C.ink,
+                                  fontVariant: TABULAR,
+                                }}
+                              >
+                                {formatPct(row().irr)}
+                              </Text>
+                            </View>
+                          );
+                        }}
+                      </Each>
+                    </Scroll>
+                  </View>
+                </Scroll>
               </View>
             </View>
           </View>

@@ -103,6 +103,21 @@ test("高档 8000 元：领到 60 / 80 / 100 岁的回报", () => {
   assert.ok(at60.irr < at80.irr && at80.irr < at100.irr);
 });
 
+test("公平对比：临界年龄、期末财富与 IRR 方向一致", () => {
+  const base = makeScenario({ tier: 1000, compareRate: 0.07 });
+  const at63 = calculate(HEBEI, { ...base, targetAge: 63 });
+  const at64 = calculate(HEBEI, { ...base, targetAge: 64 });
+  assert.ok(at63.wealthDifference < 0);
+  assert.ok(at64.wealthDifference >= 0);
+  assert.ok(at64.irr > 0.07 && at63.irr < 0.07);
+
+  const at100 = calculate(HEBEI, { ...base, targetAge: 100 });
+  assert.ok(Math.abs(at100.totalReceived - 171682) < 10);
+  assert.ok(Math.abs(at100.residentTerminalWealth - 914927) < 50);
+  assert.ok(Math.abs(at100.selfInvestAtTarget - 402634) < 50);
+  assert.ok(at100.wealthDifference > 500000);
+});
+
 test("低档回报率高于高档：基础养老金是定额补贴", () => {
   const irr = HEBEI.tiers.map(
     (tier) => calculate(HEBEI, makeScenario({ tier: tier.amount })).irr,

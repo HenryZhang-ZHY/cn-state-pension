@@ -568,10 +568,14 @@ export interface ScenarioResult {
   deathBenefit: number;
   totalReceived: number;
   multipleOfContributions: number;
+  /** 领取期养老金按对比收益率再投资，到目标年龄时的期末财富（含继承余额） */
+  residentTerminalWealth: number;
+  /** 同样个人缴费按对比收益率复利到目标年龄的余额 */
+  selfInvestAtTarget: number;
+  /** 居民养老期末财富 − 自行投资余额；大于 0 表示居民养老更划算 */
+  wealthDifference: number;
   /** 60 岁时个人账户余额是「自行投资、不计补贴」的多少倍 */
   accountVsSelfInvest: number;
-  /** 到所选领取年龄时，居民养老累计到手是「自行投资到同日」的多少倍 */
-  totalVsSelfInvest: number;
 }
 
 export function clamp(value: number, min: number, max: number): number {
@@ -675,6 +679,7 @@ export function calculate(province: ProvincePolicy, input: Scenario): ScenarioRe
   // 领取期：个人账户余额继续计息，同时每月扣减个人账户养老金；余额扣完后不再扣。
   let remainingAccount = balanceAt60;
   let pensionReceived = 0;
+  let residentTerminalWealth = 0;
   for (let k = 0; k < payoutYears; k++) {
     const age = 60 + k;
     const monthly =
@@ -682,6 +687,8 @@ export function calculate(province: ProvincePolicy, input: Scenario): ScenarioRe
     const yearly = monthly * 12;
     cashflows.push(yearly);
     pensionReceived += yearly;
+    // 公平比较：把当年领到的养老金也按对比收益率再投资到目标年龄。
+    residentTerminalWealth = (residentTerminalWealth + yearly) * (1 + input.compareRate);
     remainingAccount = Math.max(0, remainingAccount * (1 + rate) - monthlyAccountPension * 12);
   }
 
@@ -694,6 +701,8 @@ export function calculate(province: ProvincePolicy, input: Scenario): ScenarioRe
   const totalReceived = pensionReceived + deathBenefit;
   const selfInvestAt60 = futureValueOfContributions(tier.amount, years, input.compareRate);
   const selfInvestAtTarget = selfInvestAt60 * (1 + input.compareRate) ** payoutYears;
+  residentTerminalWealth += deathBenefit;
+  const wealthDifference = residentTerminalWealth - selfInvestAtTarget;
 
   return {
     birthYear,
@@ -715,8 +724,10 @@ export function calculate(province: ProvincePolicy, input: Scenario): ScenarioRe
     deathBenefit,
     totalReceived,
     multipleOfContributions: totalPaid > 0 ? totalReceived / totalPaid : Infinity,
+    residentTerminalWealth,
+    selfInvestAtTarget,
+    wealthDifference,
     accountVsSelfInvest: selfInvestAt60 > 0 ? balanceAt60 / selfInvestAt60 : Infinity,
-    totalVsSelfInvest: selfInvestAtTarget > 0 ? totalReceived / selfInvestAtTarget : Infinity,
   };
 }
 
@@ -724,10 +735,24 @@ export function calculateRow(
   province: ProvincePolicy,
   base: Scenario,
   targetAge: number,
-): Array<{ tier: number; irr: number }> {
+): Array<{
+  tier: number;
+  irr: number;
+  totalReceived: number;
+  residentTerminalWealth: number;
+  selfInvestAtTarget: number;
+  wealthDifference: number;
+}> {
   return province.tiers.map((tier) => {
     const result = calculate(province, { ...base, targetAge, tier: tier.amount });
-    return { tier: tier.amount, irr: result.irr };
+    return {
+      tier: tier.amount,
+      irr: result.irr,
+      totalReceived: result.totalReceived,
+      residentTerminalWealth: result.residentTerminalWealth,
+      selfInvestAtTarget: result.selfInvestAtTarget,
+      wealthDifference: result.wealthDifference,
+    };
   });
 }
 

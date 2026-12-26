@@ -21,6 +21,17 @@ test("切换缴费档次后，结果和对比条同步更新", async () => {
   expect(app.texts("id:bar-8000").join("")).toContain("7.3%");
 });
 
+test("对比区按年龄逐年比较，并给出临界年龄", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 1900 });
+  expect(app.texts("id:critical-age")).toEqual(["60"]);
+  await app.press("text:股票 7.0%");
+  expect(app.texts("id:critical-age")).toEqual(["64"]);
+  expect(app.texts()).toContain("活过 64 岁，居民养老的期末财富超过 7.0% 自行投资。");
+  expect(app.texts()).toContain("居民养老期末财富");
+  await app.press("id:tier-8000");
+  expect(app.texts("id:critical-age")).toEqual(["92"]);
+});
+
 test("整页可以滚动到口径与来源", async () => {
   const app = await open("./App.tsx", { width: 1280, height: 760 });
   const before = app.layout("id:method-toggle");
