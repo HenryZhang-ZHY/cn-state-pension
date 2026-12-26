@@ -6,6 +6,7 @@ import {
   PROVINCES,
   accountBalanceAt60,
   calculate,
+  calculateEmployeeRetirement,
   calculateRow,
   formatPct,
   futureValueOfContributions,
@@ -188,4 +189,56 @@ test("边界情况不产生 NaN", () => {
     assert.ok(result.irr > 0);
     assert.ok(Number.isFinite(result.totalReceived));
   }
+});
+
+test("职工法定退休：2025 渐进式延迟对照", () => {
+  const male1965Jan = calculateEmployeeRetirement("male", 1965, 1);
+  assert.deepEqual(
+    [male1965Jan.retirementYear, male1965Jan.retirementMonth, male1965Jan.ageYears, male1965Jan.ageMonths, male1965Jan.delayMonths],
+    [2025, 2, 60, 1, 1],
+  );
+
+  const male1965Dec = calculateEmployeeRetirement("male", 1965, 12);
+  assert.deepEqual(
+    [male1965Dec.retirementYear, male1965Dec.retirementMonth, male1965Dec.ageYears, male1965Dec.ageMonths, male1965Dec.delayMonths],
+    [2026, 3, 60, 3, 3],
+  );
+
+  const male1976Dec = calculateEmployeeRetirement("male", 1976, 12);
+  assert.deepEqual(
+    [male1976Dec.retirementYear, male1976Dec.retirementMonth, male1976Dec.ageYears, male1976Dec.delayMonths, male1976Dec.minimumContributionYears],
+    [2039, 12, 63, 36, 20],
+  );
+
+  const male1977Jan = calculateEmployeeRetirement("male", 1977, 1);
+  assert.deepEqual([male1977Jan.retirementYear, male1977Jan.retirementMonth, male1977Jan.ageYears], [2040, 1, 63]);
+});
+
+test("职工法定退休：女职工原 55 / 50 岁与最低缴费年限", () => {
+  const female55 = calculateEmployeeRetirement("female55", 1970, 1);
+  assert.deepEqual(
+    [female55.retirementYear, female55.retirementMonth, female55.ageYears, female55.ageMonths, female55.delayMonths],
+    [2025, 2, 55, 1, 1],
+  );
+  const female55Cap = calculateEmployeeRetirement("female55", 1981, 12);
+  assert.deepEqual([female55Cap.retirementYear, female55Cap.ageYears, female55Cap.delayMonths], [2039, 58, 36]);
+
+  const female50 = calculateEmployeeRetirement("female50", 1975, 1);
+  assert.deepEqual(
+    [female50.retirementYear, female50.retirementMonth, female50.ageYears, female50.ageMonths, female50.delayMonths],
+    [2025, 2, 50, 1, 1],
+  );
+  const female50Cap = calculateEmployeeRetirement("female50", 1984, 12);
+  assert.deepEqual([female50Cap.retirementYear, female50Cap.ageYears, female50Cap.delayMonths], [2039, 55, 60]);
+
+  // 最低缴费年限：2029 年退休仍为 15 年，2030 年起每年 +6 个月，2039 年 20 年。
+  const retire2029 = calculateEmployeeRetirement("male", 1968, 12);
+  assert.equal(retire2029.retirementYear, 2029);
+  assert.equal(retire2029.minimumContributionYears, 15);
+  const retire2030 = calculateEmployeeRetirement("male", 1969, 1);
+  assert.equal(retire2030.retirementYear, 2030);
+  assert.equal(retire2030.minimumContributionYears, 15.5);
+  const retire2031 = calculateEmployeeRetirement("male", 1970, 1);
+  assert.equal(retire2031.retirementYear, 2031);
+  assert.equal(retire2031.minimumContributionYears, 16);
 });

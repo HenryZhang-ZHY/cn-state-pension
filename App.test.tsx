@@ -90,6 +90,27 @@ test("出生年份可直接输入，用于确定退休年份", async () => {
   expect(app.texts("id:hero-irr")).toEqual(["11.7%"]);
 });
 
+test("法定退休年份：居民养老 60 岁，职工养老按 2025 新规", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 1900 });
+  expect(app.texts("id:resident-retire-year")).toEqual(["2045 年"]);
+  expect(app.texts("id:employee-retire-date")).toEqual(["2048 年 1 月"]);
+  expect(app.texts()).toContain("63 岁退休");
+  expect(app.texts()).toContain("延迟 36 个月 · 最低缴费年限 20 年");
+
+  await app.clear("id:birth-year-input");
+  await app.type("id:birth-year-input", "1965");
+  expect(app.texts("id:resident-retire-year")).toEqual(["2025 年"]);
+  expect(app.texts("id:employee-retire-date")).toEqual(["2025 年 2 月"]);
+  expect(app.texts()).toContain("60 岁 1 个月退休");
+  expect(app.texts()).toContain("延迟 1 个月 · 最低缴费年限 15 年");
+
+  await app.clear("id:birth-year-input");
+  await app.type("id:birth-year-input", "1975");
+  await app.press("id:employee-female50");
+  expect(app.texts("id:employee-retire-date")).toEqual(["2025 年 2 月"]);
+  expect(app.texts()).toContain("50 岁 1 个月退休");
+});
+
 test("高级假设：切到 2026 年现行记账利率", async () => {
   const app = await open("./App.tsx", { width: 1280, height: 1900 });
   await app.press("id:advanced-toggle");
@@ -137,6 +158,8 @@ test("口径与来源默认收起，可展开", async () => {
   await app.press("id:method-toggle");
   expect(app.texts()).toContain("计算口径");
   expect(app.texts()).toContain("数据来源");
+  expect(app.texts()).toContain("全国性政策");
+  expect(app.texts()).toContain("全国人大常委会关于实施渐进式延迟法定退休年龄的决定");
   expect(app.texts()).toContain("不使用预期寿命、生命表或生存概率；60–100 岁每年单独计算。");
 });
 

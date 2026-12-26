@@ -33,7 +33,9 @@ import {
   YEARS_MAX,
   YEARS_MIN,
   calculate,
+  calculateEmployeeRetirement,
   calculateRow,
+  type EmployeeCategory,
   type Scenario,
 } from "./src/model";
 
@@ -102,6 +104,19 @@ const METHOD_BULLETS = [
   "领取期间账户余额继续计息并逐月扣减；身故时剩余余额可继承。",
   "不使用预期寿命、生命表或生存概率；60–100 岁每年单独计算。",
   "未计未来待遇上调、通胀和集体补助，所有金额按今天购买力计算。",
+];
+
+const NATIONAL_SOURCES = [
+  {
+    title: "全国人大常委会关于实施渐进式延迟法定退休年龄的决定",
+    meta: "中国政府网 · 2024-09-13 · 2025-01-01 起施行",
+    href: "https://www.gov.cn/yaowen/liebiao/202409/content_6974294.htm",
+  },
+  {
+    title: "延迟退休政策对城乡居民养老保险有影响吗？",
+    meta: "蕉城区城乡居民社会养老保险中心 · 2026-09-03 · 领取年龄仍为 60 周岁",
+    href: "http://www.jiaocheng.gov.cn/hdjl/hdjlzsk/rsj/202609/t20260903_2479887.htm",
+  },
 ];
 
 const PROVINCE_GROUPS = PROVINCE_REGIONS.map((region) => ({
@@ -272,6 +287,8 @@ function App() {
   // ── 测算条件 ────────────────────────────────────────────────────
   const birthYear = signal(1985);
   const birthYearText = signal("1985");
+  const birthMonth = signal(1);
+  const employeeCategory = signal<EmployeeCategory>("male");
   const tierAmount = signal(1000);
   const years = signal(15);
   const targetAge = signal(TARGET_AGE_MAX);
@@ -301,6 +318,18 @@ function App() {
     }),
   );
   const result = computed(() => calculate(province(), scenario()));
+  const employeeRetirement = computed(() =>
+    calculateEmployeeRetirement(employeeCategory(), birthYear(), birthMonth()),
+  );
+  const employeeCategoryOptions = computed(() =>
+    (
+      [
+        { value: "male" as EmployeeCategory, label: "男职工" },
+        { value: "female55" as EmployeeCategory, label: "女职工·原 55" },
+        { value: "female50" as EmployeeCategory, label: "女职工·原 50" },
+      ] as const
+    ).map((option) => ({ ...option, active: employeeCategory() === option.value })),
+  );
 
   const tierOptions = computed(() =>
     province().tiers.map((tier) => ({ ...tier, active: tierAmount() === tier.amount })),
@@ -408,6 +437,8 @@ function App() {
       : policy.tiers[0]!.amount;
     batch(() => {
       setBirthYear(1985);
+      birthMonth.set(1);
+      employeeCategory.set("male");
       tierAmount.set(defaultTier);
       years.set(15);
       targetAge.set(TARGET_AGE_MAX);
@@ -899,6 +930,166 @@ function App() {
                 </If>
               </View>
             </Panel>
+          </View>
+
+          {/* ── 法定退休年份 ─────────────────────────────────────── */}
+          <View
+            style={{
+              gap: 14,
+              borderTopWidth: 1,
+              borderTopColor: C.border,
+              borderBottomWidth: 1,
+              borderBottomColor: C.border,
+              paddingTop: 18,
+              paddingBottom: 18,
+            }}
+          >
+            <SectionHeader
+              title="法定退休年份"
+              right={() => "居民养老 60 岁 · 职工养老 2025 新规"}
+            />
+
+            <View
+              style={{
+                flexDirection: compact() ? "column" : "row",
+                alignItems: "stretch",
+                gap: compact() ? 20 : 40,
+              }}
+            >
+              <View style={{ flexGrow: 0.8, flexBasis: compact() ? undefined : 0, gap: 5 }}>
+                <Text style={S.label}>城乡居民养老 · 本页口径</Text>
+                <Text
+                  testID="resident-retire-year"
+                  style={{
+                    fontSize: 36,
+                    lineHeight: 42,
+                    fontWeight: "800",
+                    color: C.ink,
+                    fontVariant: TABULAR,
+                    letterSpacing: -1,
+                  }}
+                >
+                  {`${birthYear() + 60} 年`}
+                </Text>
+                <Text style={S.small}>
+                  {`${birthYear()} 年出生，60 岁开始领取；最低缴费 15 年。`}
+                </Text>
+                <Text style={S.tiny}>
+                  2025 年延迟退休改革不涉及城乡居民养老保险，领取年龄仍为 60 周岁。
+                </Text>
+              </View>
+
+              <View
+                style={{
+                  flexGrow: 1.2,
+                  flexBasis: compact() ? undefined : 0,
+                  borderLeftWidth: compact() ? 0 : 1,
+                  borderLeftColor: C.border,
+                  paddingLeft: compact() ? 0 : 32,
+                  borderTopWidth: compact() ? 1 : 0,
+                  borderTopColor: C.border,
+                  paddingTop: compact() ? 18 : 0,
+                  gap: 10,
+                }}
+              >
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "baseline",
+                    justifyContent: "space-between",
+                    gap: 10,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <Text style={S.label}>职工养老 · 2025 新规</Text>
+                  <Text style={{ fontSize: 11, color: C.muted }}>
+                    {`原法定 ${employeeRetirement().originalAge} 岁`}
+                  </Text>
+                </View>
+
+                <View style={{ flexDirection: "row", gap: 2 }}>
+                  <Each of={employeeCategoryOptions()} key={(option) => option.value}>
+                    {(option) => (
+                      <TextButton
+                        testID={`employee-${option().value}`}
+                        label={option().label}
+                        active={() => option().active}
+                        onPress={() => employeeCategory.set(option().value)}
+                        style={{ flexGrow: 1 }}
+                      />
+                    )}
+                  </Each>
+                </View>
+
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                  <Text style={S.small}>出生月份</Text>
+                  <Slider
+                    testID="birth-month-slider"
+                    value={birthMonth()}
+                    min={1}
+                    max={12}
+                    step={1}
+                    onChange={({ value }) => birthMonth.set(Math.round(Number(value)))}
+                    style={{ flexGrow: 1 }}
+                    trackStyle={{ height: 24, justifyContent: "center" }}
+                    indicatorStyle={{ height: 3, borderRadius: 2, backgroundColor: C.border }}
+                    rangeStyle={{ height: 3, borderRadius: 2, backgroundColor: C.accent }}
+                    thumbStyle={{
+                      width: 15,
+                      height: 15,
+                      borderRadius: 8,
+                      backgroundColor: C.accent,
+                      borderWidth: 2,
+                      borderColor: C.surface,
+                    }}
+                  />
+                  <Text
+                    style={{
+                      width: 34,
+                      textAlign: "right",
+                      fontSize: 12,
+                      fontWeight: "700",
+                      color: C.ink,
+                      fontVariant: TABULAR,
+                    }}
+                  >
+                    {`${birthMonth()} 月`}
+                  </Text>
+                </View>
+
+                <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+                  <Text
+                    testID="employee-retire-date"
+                    style={{
+                      fontSize: 32,
+                      lineHeight: 38,
+                      fontWeight: "800",
+                      color: C.accent,
+                      fontVariant: TABULAR,
+                      letterSpacing: -1,
+                    }}
+                  >
+                    {`${employeeRetirement().retirementYear} 年 ${employeeRetirement().retirementMonth} 月`}
+                  </Text>
+                  <Text style={S.small}>
+                    {employeeRetirement().ageMonths === 0
+                      ? `${employeeRetirement().ageYears} 岁退休`
+                      : `${employeeRetirement().ageYears} 岁 ${employeeRetirement().ageMonths} 个月退休`}
+                  </Text>
+                </View>
+
+                <Text style={S.small}>
+                  {`延迟 ${employeeRetirement().delayMonths} 个月 · 最低缴费年限 ${
+                    employeeRetirement().minimumContributionYears % 1 === 0
+                      ? employeeRetirement().minimumContributionYears.toFixed(0)
+                      : employeeRetirement().minimumContributionYears.toFixed(1)
+                  } 年`}
+                </Text>
+                <Text style={S.tiny}>
+                  可弹性提前或延迟最多 3 年；提前不得低于原法定年龄。特殊工种等提前退休情形未计入。
+                </Text>
+              </View>
+            </View>
           </View>
 
           {/* ── 各档次 ───────────────────────────────────────────── */}
@@ -1566,6 +1757,20 @@ function App() {
                 <View style={{ flexGrow: 1, flexBasis: compact() ? undefined : 0, gap: 2 }}>
                   <Text style={{ fontSize: 12, fontWeight: "700", color: C.inkSoft, marginBottom: 4 }}>数据来源</Text>
                   <Each of={province().sources} key={(source) => source.href}>
+                    {(source) => (
+                      <View style={{ borderBottomWidth: 1, borderBottomColor: C.border }}>
+                        <SourceLink
+                          title={source().title}
+                          meta={source().meta}
+                          href={source().href}
+                        />
+                      </View>
+                    )}
+                  </Each>
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: C.inkSoft, marginTop: 10, marginBottom: 2 }}>
+                    全国性政策
+                  </Text>
+                  <Each of={NATIONAL_SOURCES} key={(source) => source.href}>
                     {(source) => (
                       <View style={{ borderBottomWidth: 1, borderBottomColor: C.border }}>
                         <SourceLink

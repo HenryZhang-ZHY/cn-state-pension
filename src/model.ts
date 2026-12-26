@@ -548,6 +548,71 @@ export interface Scenario {
   targetAge: number;
 }
 
+export type EmployeeCategory = "male" | "female55" | "female50";
+
+export interface EmployeeRetirement {
+  category: EmployeeCategory;
+  birthYear: number;
+  birthMonth: number;
+  /** 改革前的法定退休年龄：男 60、女职工 55 或 50 */
+  originalAge: number;
+  /** 按 2025 年渐进式延迟办法增加的月数 */
+  delayMonths: number;
+  /** 改革后的法定退休年龄（年 + 月） */
+  ageYears: number;
+  ageMonths: number;
+  retirementYear: number;
+  retirementMonth: number;
+  /** 按月领取基本养老金的最低缴费年限（年） */
+  minimumContributionYears: number;
+}
+
+/**
+ * 职工法定退休年龄（2025-01-01 起施行）：
+ *  - 男职工、原 55 岁女职工：每 4 个月延迟 1 个月，上限 36 个月；
+ *  - 原 50 岁女职工：每 2 个月延迟 1 个月，上限 60 个月；
+ *  - 最低缴费年限 2030 年起每年提高 6 个月，2039 年达到 20 年。
+ * 仅计算法定基准年龄，不含特殊工种等提前退休情形。
+ */
+export function calculateEmployeeRetirement(
+  category: EmployeeCategory,
+  birthYear: number,
+  birthMonth: number,
+): EmployeeRetirement {
+  const month = Math.round(clamp(birthMonth, 1, 12));
+  const year = Math.round(birthYear);
+  const rule =
+    category === "male"
+      ? { originalAge: 60, startYear: 1965, monthsPerStep: 4, cap: 36 }
+      : category === "female55"
+        ? { originalAge: 55, startYear: 1970, monthsPerStep: 4, cap: 36 }
+        : { originalAge: 50, startYear: 1975, monthsPerStep: 2, cap: 60 };
+
+  const monthsSinceStart = (year - rule.startYear) * 12 + (month - 1);
+  const delayMonths =
+    monthsSinceStart < 0
+      ? 0
+      : Math.min(rule.cap, Math.floor(monthsSinceStart / rule.monthsPerStep) + 1);
+  const ageTotalMonths = rule.originalAge * 12 + delayMonths;
+  const totalMonths = (year + rule.originalAge) * 12 + (month - 1) + delayMonths;
+  const retirementYear = Math.floor(totalMonths / 12);
+  const retirementMonth = (totalMonths % 12) + 1;
+  const minimumContributionYears = 15 + Math.min(10, Math.max(0, retirementYear - 2029)) * 0.5;
+
+  return {
+    category,
+    birthYear: year,
+    birthMonth: month,
+    originalAge: rule.originalAge,
+    delayMonths,
+    ageYears: Math.floor(ageTotalMonths / 12),
+    ageMonths: ageTotalMonths % 12,
+    retirementYear,
+    retirementMonth,
+    minimumContributionYears,
+  };
+}
+
 export interface ScenarioResult {
   birthYear: number;
   tier: number;
