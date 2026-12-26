@@ -18,7 +18,19 @@ test("切换缴费档次后，结果和对比条同步更新", async () => {
   expect(app.texts("id:hero-irr")).toEqual(["7.3%"]);
   expect(app.texts("id:hero-monthly")).toEqual(["1,324 元"]);
   expect(app.texts("id:hero-total")).toEqual(["636,601 元"]);
+  expect(app.texts()).toContain("净多拿 516,601 元");
   expect(app.texts("id:bar-8000").join("")).toContain("7.3%");
+});
+
+test("各档次同时展示净多拿、比上一档多拿和三个目标档位", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 1900 });
+  expect(app.texts()).toContain("最多净多拿");
+  expect(app.texts()).toContain("8000 元档 · 516,601 元");
+  expect(app.texts()).toContain("每多缴 1 元，边际净得最高");
+  expect(app.texts()).toContain("300 元档 · 4.06 元");
+  expect(app.texts("id:bar-8000").join("")).toContain("516,601 元");
+  expect(app.texts("id:bar-8000").join("")).toContain("+153,968 元");
+  expect(app.texts("id:bar-200").join("")).toContain("基准档");
 });
 
 test("对比区按年龄逐年比较，并给出临界年龄", async () => {
@@ -58,6 +70,7 @@ test("点击矩阵格子同时切换领取年龄与档次，整页重算", async
   expect(app.texts("id:hero-payout")).toEqual(["5 年"]);
   expect(app.texts()).toContain("1985 年出生 · 1,000 元档 · 缴 15 年");
   expect(app.texts()).toContain("领到 65 岁 · 2045 年开始领取");
+  expect(app.texts()).toContain("净多拿 20,747 元");
   expect(app.texts()).toContain("已选");
 });
 
@@ -132,5 +145,5 @@ test("手机宽度下正常渲染", async () => {
   expect(app.texts()).toContain("CN State Pension");
   expect(app.texts()).toContain("测算条件");
   expect(app.texts("id:hero-irr")).toEqual(["11.7%"]);
-  expect(app.texts()).toContain("各档次年化回报");
+  expect(app.texts()).toContain("各档次：收益率与净多拿");
 });

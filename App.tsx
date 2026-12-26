@@ -305,13 +305,41 @@ function App() {
   const tierOptions = computed(() =>
     province().tiers.map((tier) => ({ ...tier, active: tierAmount() === tier.amount })),
   );
-  const tierBars = computed(() =>
-    province().tiers.map((tier) => {
+  const tierBars = computed(() => {
+    let previousNet: number | null = null;
+    let previousAmount = 0;
+    return province().tiers.map((tier) => {
       const r = calculate(province(), { ...scenario(), tier: tier.amount });
-      return { ...tier, irr: r.irr, active: tier.amount === tierAmount() };
-    }),
-  );
+      const netGain = r.totalReceived - r.totalPaid;
+      const extraNet = previousNet === null ? null : netGain - previousNet;
+      const extraPaid = previousNet === null ? 0 : (tier.amount - previousAmount) * r.years;
+      const marginal = extraNet !== null && extraPaid > 0 ? extraNet / extraPaid : null;
+      previousNet = netGain;
+      previousAmount = tier.amount;
+      return {
+        ...tier,
+        irr: r.irr,
+        netGain,
+        extraNet,
+        extraPaid,
+        marginal,
+        active: tier.amount === tierAmount(),
+      };
+    });
+  });
   const maxIrr = computed(() => Math.max(0.22, ...tierBars().map((bar) => bar.irr)));
+  const bestIrrTier = computed(() =>
+    tierBars().reduce((best, bar) => (bar.irr > best.irr ? bar : best)),
+  );
+  const bestNetTier = computed(() =>
+    tierBars().reduce((best, bar) => (bar.netGain > best.netGain ? bar : best)),
+  );
+  const bestMarginalTier = computed(() => {
+    const list = tierBars().filter((bar) => bar.marginal !== null);
+    return list.length === 0
+      ? null
+      : list.reduce((best, bar) => (bar.marginal! > best.marginal! ? bar : best));
+  });
 
   const matrix = computed(() => {
     const base = makeScenario({
@@ -565,7 +593,7 @@ function App() {
                 <Metric
                   label={`领到 ${result().targetAge} 岁累计到手`}
                   value={() => `${formatInt(result().totalReceived)} 元`}
-                  note={() => `个人缴费的 ${result().multipleOfContributions.toFixed(1)} 倍`}
+                  note={() => `净多拿 ${formatInt(result().totalReceived - result().totalPaid)} 元`}
                   testID="hero-total"
                   compact={compact}
                 />
@@ -876,9 +904,29 @@ function App() {
           {/* ── 各档次 ───────────────────────────────────────────── */}
           <View style={{ gap: 10 }}>
             <SectionHeader
-              title="各档次年化回报"
+              title="各档次：收益率与净多拿"
               right={() => `领到 ${result().targetAge} 岁 · 缴 ${years()} 年 · 金线 ${formatPct(compareRate())}`}
             />
+
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "baseline",
+                gap: 12,
+                paddingBottom: 6,
+                borderBottomWidth: 1,
+                borderBottomColor: C.borderStrong,
+              }}
+            >
+              <Text style={[S.tiny, { width: 68 }]}>档次</Text>
+              <View style={{ flexGrow: 1 }} />
+              <Text style={[S.tiny, { width: 56, textAlign: "right" }]}>年化复利</Text>
+              <If when={!compact()}>
+                <Text style={[S.tiny, { width: 88, textAlign: "right" }]}>净多拿</Text>
+                <Text style={[S.tiny, { width: 104, textAlign: "right" }]}>比上一档多拿</Text>
+              </If>
+            </View>
+
             <View>
               <Each of={tierBars()} key={(bar) => bar.amount}>
                 {(bar) => (
@@ -888,68 +936,146 @@ function App() {
                     onPress={() => tierAmount.set(bar().amount)}
                     activeStyle={{ opacity: 0.7 }}
                     style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 12,
                       paddingVertical: 7,
+                      gap: 3,
                       borderBottomWidth: 1,
                       borderBottomColor: C.border,
                     }}
                   >
-                    <Text
-                      style={{
-                        width: 68,
-                        fontSize: 12.5,
-                        fontWeight: bar().active ? "700" : "500",
-                        color: bar().active ? C.ink : C.inkSoft,
-                        fontVariant: TABULAR,
-                      }}
-                    >
-                      {`${bar().amount} 元`}
-                    </Text>
-                    <View
-                      style={{
-                        flexGrow: 1,
-                        height: 8,
-                        backgroundColor: C.track,
-                        borderRadius: 2,
-                        overflow: "hidden",
-                      }}
-                    >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                      <Text
+                        style={{
+                          width: 68,
+                          fontSize: 12.5,
+                          fontWeight: bar().active ? "700" : "500",
+                          color: bar().active ? C.ink : C.inkSoft,
+                          fontVariant: TABULAR,
+                        }}
+                      >
+                        {`${bar().amount} 元`}
+                      </Text>
                       <View
                         style={{
-                          width: `${Math.min(100, (bar().irr / maxIrr()) * 100)}%`,
-                          height: "100%",
-                          backgroundColor: bar().active ? C.ink : C.bar,
+                          flexGrow: 1,
+                          height: 8,
+                          backgroundColor: C.track,
+                          borderRadius: 2,
+                          overflow: "hidden",
                         }}
-                      />
-                      <View
+                      >
+                        <View
+                          style={{
+                            width: `${Math.min(100, (bar().irr / maxIrr()) * 100)}%`,
+                            height: "100%",
+                            backgroundColor: bar().active ? C.ink : C.bar,
+                          }}
+                        />
+                        <View
+                          style={{
+                            position: "absolute",
+                            left: `${Math.min(100, (compareRate() / maxIrr()) * 100)}%`,
+                            top: 0,
+                            bottom: 0,
+                            width: 1.5,
+                            backgroundColor: C.muted,
+                          }}
+                        />
+                      </View>
+                      <Text
                         style={{
-                          position: "absolute",
-                          left: `${Math.min(100, (compareRate() / maxIrr()) * 100)}%`,
-                          top: 0,
-                          bottom: 0,
-                          width: 1.5,
-                          backgroundColor: C.muted,
+                          width: 56,
+                          textAlign: "right",
+                          fontSize: 14,
+                          fontWeight: bar().active ? "800" : "600",
+                          color: bar().active ? C.ink : C.inkSoft,
+                          fontVariant: TABULAR,
                         }}
-                      />
+                      >
+                        {formatPct(bar().irr)}
+                      </Text>
+                      <If when={!compact()}>
+                        <Text
+                          style={{
+                            width: 88,
+                            textAlign: "right",
+                            fontSize: 12.5,
+                            fontWeight: "600",
+                            color: C.ink,
+                            fontVariant: TABULAR,
+                          }}
+                        >
+                          {`${formatInt(bar().netGain)} 元`}
+                        </Text>
+                        <Text
+                          style={{
+                            width: 104,
+                            textAlign: "right",
+                            fontSize: 12.5,
+                            color: C.muted,
+                            fontVariant: TABULAR,
+                          }}
+                        >
+                          {bar().extraNet === null
+                            ? "基准档"
+                            : `${bar().extraNet! >= 0 ? "+" : "−"}${formatInt(Math.abs(bar().extraNet!))} 元`}
+                        </Text>
+                      </If>
                     </View>
-                    <Text
-                      style={{
-                        width: 56,
-                        textAlign: "right",
-                        fontSize: 14,
-                        fontWeight: bar().active ? "800" : "600",
-                        color: bar().active ? C.ink : C.inkSoft,
-                        fontVariant: TABULAR,
-                      }}
-                    >
-                      {formatPct(bar().irr)}
-                    </Text>
+
+                    <If when={compact()}>
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                          gap: 12,
+                          paddingLeft: 68,
+                        }}
+                      >
+                        <Text style={S.tiny}>{`净多拿 ${formatInt(bar().netGain)} 元`}</Text>
+                        <Text style={S.tiny}>
+                          {bar().extraNet === null
+                            ? "基准档"
+                            : `比上一档 ${bar().extraNet! >= 0 ? "+" : "−"}${formatInt(Math.abs(bar().extraNet!))} 元`}
+                        </Text>
+                      </View>
+                    </If>
                   </View>
                 )}
               </Each>
             </View>
+
+            <View
+              style={{
+                flexDirection: compact() ? "column" : "row",
+                gap: compact() ? 10 : 24,
+                paddingTop: 8,
+              }}
+            >
+              <View style={{ flexGrow: 1, gap: 2 }}>
+                <Text style={S.tiny}>最高收益率</Text>
+                <Text style={{ fontSize: 12.5, fontWeight: "600", color: C.ink, fontVariant: TABULAR }}>
+                  {`${bestIrrTier().amount} 元档 · ${formatPct(bestIrrTier().irr)}`}
+                </Text>
+              </View>
+              <View style={{ flexGrow: 1, gap: 2 }}>
+                <Text style={S.tiny}>最多净多拿</Text>
+                <Text style={{ fontSize: 12.5, fontWeight: "600", color: C.ink, fontVariant: TABULAR }}>
+                  {`${bestNetTier().amount} 元档 · ${formatInt(bestNetTier().netGain)} 元`}
+                </Text>
+              </View>
+              <View style={{ flexGrow: 1, gap: 2 }}>
+                <Text style={S.tiny}>每多缴 1 元，边际净得最高</Text>
+                <Text style={{ fontSize: 12.5, fontWeight: "600", color: C.ink, fontVariant: TABULAR }}>
+                  {bestMarginalTier() === null
+                    ? "—"
+                    : `${bestMarginalTier()!.amount} 元档 · ${bestMarginalTier()!.marginal!.toFixed(2)} 元`}
+                </Text>
+              </View>
+            </View>
+
+            <Text style={S.tiny}>
+              净多拿 = 累计到手 − 个人缴费。三个目标对应三个不同档位，没有单一最优档。
+            </Text>
           </View>
 
           {/* ── 矩阵 ─────────────────────────────────────────────── */}

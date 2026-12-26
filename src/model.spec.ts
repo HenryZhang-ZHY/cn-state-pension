@@ -118,6 +118,26 @@ test("公平对比：临界年龄、期末财富与 IRR 方向一致", () => {
   assert.ok(at100.wealthDifference > 500000);
 });
 
+test("净多拿与边际净得：高档绝对额更高，低档边际更高", () => {
+  const at85 = calculate(HEBEI, makeScenario({ tier: 8000, targetAge: 85 }));
+  assert.ok(Math.abs(at85.totalReceived - 397673) < 10);
+  assert.ok(Math.abs(at85.totalReceived - at85.totalPaid - 277673) < 10);
+
+  const at85Low = calculate(HEBEI, makeScenario({ tier: 5000, targetAge: 85 }));
+  const lowNet = at85Low.totalReceived - at85Low.totalPaid;
+  const highNet = at85.totalReceived - at85.totalPaid;
+  assert.ok(Math.abs(highNet - lowNet - 79355) < 10);
+  assert.ok(Math.abs((highNet - lowNet) / ((8000 - 5000) * 15) - 1.76) < 0.02);
+
+  const at100 = calculate(HEBEI, makeScenario({ tier: 200, targetAge: 100 }));
+  const at100Next = calculate(HEBEI, makeScenario({ tier: 300, targetAge: 100 }));
+  const marginal =
+    (at100Next.totalReceived - at100Next.totalPaid - (at100.totalReceived - at100.totalPaid)) /
+    ((300 - 200) * 15);
+  assert.ok(Math.abs(marginal - 4.06) < 0.02);
+  assert.ok(marginal > 1.76);
+});
+
 test("低档回报率高于高档：基础养老金是定额补贴", () => {
   const irr = HEBEI.tiers.map(
     (tier) => calculate(HEBEI, makeScenario({ tier: tier.amount })).irr,
