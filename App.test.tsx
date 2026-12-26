@@ -44,14 +44,21 @@ test("整页可以滚动到口径与来源", async () => {
   expect(app.texts()).toContain("计算口径");
 });
 
-test("点击矩阵格子只切换档次，完整年龄表不设当前行", async () => {
+test("点击矩阵格子同时切换领取年龄与档次，整页重算", async () => {
   const app = await open("./App.tsx", { width: 1280, height: 3200 });
   await app.press("id:matrix-cell-60-3000");
-  expect(app.texts("id:hero-irr")).toEqual(["8.6%"]);
-  expect(app.texts("id:hero-payout")).toEqual(["40 年"]);
-  expect(app.texts("id:hero-total")).toEqual(["304,657 元"]);
+  expect(app.texts("id:hero-irr")).toEqual(["3.3%"]);
+  expect(app.texts("id:hero-payout")).toEqual(["0 年"]);
+  expect(app.texts("id:hero-total")).toEqual(["59,051 元"]);
   expect(app.texts()).toContain("1985 年出生 · 3,000 元档 · 缴 15 年");
-  expect(app.texts()).toContain("领到 100 岁 · 2045 年开始领取");
+  expect(app.texts()).toContain("领到 60 岁 · 2045 年开始领取");
+
+  await app.press("id:matrix-cell-65-1000");
+  expect(app.texts("id:hero-irr")).toEqual(["7.7%"]);
+  expect(app.texts("id:hero-payout")).toEqual(["5 年"]);
+  expect(app.texts()).toContain("1985 年出生 · 1,000 元档 · 缴 15 年");
+  expect(app.texts()).toContain("领到 65 岁 · 2045 年开始领取");
+  expect(app.texts()).toContain("已选");
 });
 
 test("出生年份可直接输入，用于确定退休年份", async () => {

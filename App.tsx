@@ -274,6 +274,7 @@ function App() {
   const birthYearText = signal("1985");
   const tierAmount = signal(1000);
   const years = signal(15);
+  const targetAge = signal(TARGET_AGE_MAX);
   const accountRate = signal(provinceById("hebei").accountRateBaseline);
   const basePension = signal(provinceById("hebei").basePension);
   const compareRate = signal(0.03);
@@ -296,7 +297,7 @@ function App() {
       accountRate: accountRate(),
       basePension: basePension(),
       compareRate: compareRate(),
-      targetAge: TARGET_AGE_MAX,
+      targetAge: targetAge(),
     }),
   );
   const result = computed(() => calculate(province(), scenario()));
@@ -381,6 +382,7 @@ function App() {
       setBirthYear(1985);
       tierAmount.set(defaultTier);
       years.set(15);
+      targetAge.set(TARGET_AGE_MAX);
       accountRate.set(policy.accountRateBaseline);
       basePension.set(policy.basePension);
       compareRate.set(0.03);
@@ -388,8 +390,11 @@ function App() {
     });
   }
 
-  function pickTier(tier: number) {
-    tierAmount.set(tier);
+  function pickCell(age: number, tier: number) {
+    batch(() => {
+      targetAge.set(age);
+      tierAmount.set(tier);
+    });
   }
 
   function selectProvince(id: string) {
@@ -968,7 +973,7 @@ function App() {
                 </View>
                 <Text style={S.tiny}>颜色越深回报越高</Text>
                 <Text style={S.tiny}>·</Text>
-                <Text style={S.tiny}>点击选档</Text>
+                <Text style={S.tiny}>点击单元格切换年龄与档次</Text>
               </View>
             </View>
 
@@ -1046,14 +1051,14 @@ function App() {
                               alignItems: "center",
                               justifyContent: "space-between",
                               gap: 6,
-                              backgroundColor: C.surface,
+                              backgroundColor: targetAge() === row().age ? C.accentSoft : C.surface,
                             }}
                           >
                             <Text
                               style={{
                                 fontSize: 13,
                                 fontWeight: "700",
-                                color: C.ink,
+                                color: targetAge() === row().age ? C.accent : C.ink,
                                 fontVariant: TABULAR,
                               }}
                             >
@@ -1070,37 +1075,46 @@ function App() {
                           </View>
 
                           <Each of={row().cells} key={(cell) => cell.tier}>
-                            {(cell) => (
-                              <View
-                                testID={`matrix-cell-${row().age}-${cell().tier}`}
-                                role="button"
-                                accessibilityLabel={`领到 ${row().age} 岁，${cell().tier} 元档，年化回报 ${formatPct(cell().irr)}`}
-                                onPress={() => pickTier(cell().tier)}
-                                activeStyle={{ opacity: 0.72 }}
-                                style={[
-                                  {
-                                    width: TABLE_TIER_COL,
-                                    minHeight: 39,
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    borderLeftWidth: 1,
-                                    borderLeftColor: C.border,
-                                  },
-                                  heatColor(cell().irr),
-                                ]}
-                              >
-                                <Text
-                                  style={{
-                                    fontSize: 12,
-                                    fontWeight: "700",
-                                    color: heatColor(cell().irr).color,
-                                    fontVariant: TABULAR,
-                                  }}
+                            {(cell) => {
+                              const selected = () =>
+                                targetAge() === row().age && tierAmount() === cell().tier;
+                              return (
+                                <View
+                                  testID={`matrix-cell-${row().age}-${cell().tier}`}
+                                  role="button"
+                                  accessibilityLabel={`领到 ${row().age} 岁，${cell().tier} 元档，年化回报 ${formatPct(cell().irr)}`}
+                                  onPress={() => pickCell(row().age, cell().tier)}
+                                  activeStyle={{ opacity: 0.72 }}
+                                  style={[
+                                    {
+                                      width: TABLE_TIER_COL,
+                                      minHeight: 39,
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                      borderLeftWidth: 1,
+                                      borderLeftColor: C.border,
+                                    },
+                                    heatColor(cell().irr),
+                                    selected() && {
+                                      borderWidth: 2,
+                                      borderColor: C.ink,
+                                      borderRadius: 4,
+                                    },
+                                  ]}
                                 >
-                                  {formatPct(cell().irr)}
-                                </Text>
-                              </View>
-                            )}
+                                  <Text
+                                    style={{
+                                      fontSize: 12,
+                                      fontWeight: selected() ? "800" : "700",
+                                      color: selected() ? C.white : heatColor(cell().irr).color,
+                                      fontVariant: TABULAR,
+                                    }}
+                                  >
+                                    {formatPct(cell().irr)}
+                                  </Text>
+                                </View>
+                              );
+                            }}
                           </Each>
                         </View>
                       )}
@@ -1245,6 +1259,7 @@ function App() {
                           const diff = () => row().wealthDifference;
                           const halfWidth = () => Math.min(50, (Math.abs(diff()) / maxAbsDifference()) * 50);
                           const isCritical = () => criticalAge() === row().age;
+                          const isSelected = () => targetAge() === row().age;
                           return (
                             <View
                               style={{
@@ -1254,6 +1269,7 @@ function App() {
                                 minHeight: 36,
                                 borderBottomWidth: 1,
                                 borderBottomColor: C.border,
+                                backgroundColor: isSelected() ? C.accentSoft : "transparent",
                               }}
                             >
                               <View style={{ width: 78, gap: 1 }}>
@@ -1261,7 +1277,7 @@ function App() {
                                   style={{
                                     fontSize: 13,
                                     fontWeight: isCritical() ? "800" : "700",
-                                    color: isCritical() ? C.accent : C.ink,
+                                    color: isCritical() || isSelected() ? C.accent : C.ink,
                                     fontVariant: TABULAR,
                                   }}
                                 >
@@ -1270,11 +1286,11 @@ function App() {
                                 <Text
                                   style={{
                                     fontSize: 10,
-                                    color: isCritical() ? C.accent : C.faint,
-                                    fontWeight: isCritical() ? "700" : "400",
+                                    color: isCritical() || isSelected() ? C.accent : C.faint,
+                                    fontWeight: isCritical() || isSelected() ? "700" : "400",
                                   }}
                                 >
-                                  {isCritical() ? "临界" : `${row().payoutYears} 年`}
+                                  {isCritical() ? "临界" : isSelected() ? "已选" : `${row().payoutYears} 年`}
                                 </Text>
                               </View>
 
